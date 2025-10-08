@@ -1,0 +1,99 @@
+policies:
+  - name: old-iam-access-keys
+    description: |
+      Identifies IAM access keys older than 90 days.
+      Security Risk: MEDIUM - Old credentials increase breach risk.
+      Compliance: CIS Benchmark requires key rotation every 90 days.
+      Recommendation: Implement automated key rotation process.
+      Action: Notify users to rotate their keys.
+    resource: aws.iam-user
+    filters:
+      # Find users with access keys older than 90 days
+      - type: access-key
+        key: CreateDate
+        value_type: age
+        value: 90
+        op: gte
+
+  - name: inactive-access-keys
+    description: |
+      Detects access keys that haven't been used in 90+ days.
+      Security Risk: LOW - Unused keys should be deactivated.
+      Compliance: Least privilege principle.
+      Recommendation: Deactivate or delete unused keys.
+    resource: aws.iam-user
+    filters:
+      - type: access-key
+        key: LastUsedDate
+        value_type: age
+        value: 90
+        op: gte
+
+  - name: users-with-multiple-access-keys
+    description: |
+      Identifies users with more than one active access key.
+      Security Risk: MEDIUM - Multiple keys make rotation complex.
+      Compliance: Best practice is one key per user for rotation.
+      Recommendation: Remove extra keys, keep only one active key.
+    resource: aws.iam-user
+    filters:
+      - type: access-key
+        key: Status
+        value: Active
+        value_type: swap
+        op: gte
+        count: 2
+
+  - name: root-account-access-keys
+    description: |
+      Detects if root account has access keys (CRITICAL FINDING).
+      Security Risk: CRITICAL - Root account should never have access keys.
+      Compliance: Violates CIS AWS Foundations Benchmark.
+      Recommendation: Delete root access keys immediately, use IAM users.
+    resource: aws.account
+    filters:
+      - type: credential
+        key: access_keys.1.active
+        value: true
+        op: eq
+
+  - name: iam-users-without-mfa
+    description: |
+      Identifies IAM users with console access but no MFA enabled.
+      Security Risk: HIGH - Password-only authentication is vulnerable.
+      Compliance: Required by CIS Benchmark and most frameworks.
+      Recommendation: Enforce MFA for all users with console access.
+    resource: aws.iam-user
+    filters:
+      # Has console access
+      - type: credential
+        key: password_enabled
+        value: true
+      # But no MFA enabled
+      - type: credential
+        key: mfa_active
+        value: false
+
+  - name: iam-policies-allow-full-admin
+    description: |
+      Detects IAM policies granting full administrator access (*:*).
+      Security Risk: MEDIUM - Over-privileged access increases blast radius.
+      Compliance: Violates least privilege principle.
+      Recommendation: Grant specific permissions based on job function.
+    resource: aws.iam-policy
+    filters:
+      - type: has-allow-all
+
+  - name: unused-iam-users
+    description: |
+      Identifies IAM users with no activity in the last 90 days.
+      Security Risk: LOW - Inactive accounts should be disabled.
+      Compliance: Account lifecycle management best practice.
+      Recommendation: Disable or delete inactive user accounts.
+    resource: aws.iam-user
+    filters:
+      - type: credential
+        key: password_last_used
+        value_type: age
+        value: 90
+        op: gte

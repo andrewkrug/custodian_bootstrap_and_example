@@ -1,0 +1,100 @@
+policies:
+  - name: overly-permissive-ssh-access
+    description: |
+      Detects security groups allowing SSH (port 22) from anywhere (0.0.0.0/0).
+      Security Risk: CRITICAL - Exposes instances to brute force attacks.
+      Compliance: Violates CIS AWS Foundations Benchmark.
+      Recommendation: Restrict SSH access to specific IP ranges or use bastion hosts.
+    resource: aws.security-group
+    filters:
+      # Find security groups with SSH open to the world
+      - type: ingress
+        IpProtocol: tcp
+        FromPort: 22
+        ToPort: 22
+        Cidr:
+          value: "0.0.0.0/0"
+
+  - name: overly-permissive-rdp-access
+    description: |
+      Detects security groups allowing RDP (port 3389) from anywhere.
+      Security Risk: CRITICAL - Exposes Windows instances to unauthorized access.
+      Compliance: Violates CIS AWS Foundations Benchmark.
+      Recommendation: Restrict RDP access to specific IP ranges or use VPN.
+    resource: aws.security-group
+    filters:
+      - type: ingress
+        IpProtocol: tcp
+        FromPort: 3389
+        ToPort: 3389
+        Cidr:
+          value: "0.0.0.0/0"
+
+  - name: overly-permissive-database-access
+    description: |
+      Detects security groups allowing database ports from anywhere.
+      Ports checked: 3306 (MySQL), 5432 (PostgreSQL), 1433 (MSSQL), 27017 (MongoDB)
+      Security Risk: CRITICAL - Direct internet access to databases.
+      Compliance: Violates all major security frameworks.
+      Recommendation: Databases should only be accessible from application tier.
+    resource: aws.security-group
+    filters:
+      - or:
+          # MySQL/MariaDB
+          - type: ingress
+            IpProtocol: tcp
+            FromPort: 3306
+            ToPort: 3306
+            Cidr:
+              value: "0.0.0.0/0"
+          # PostgreSQL
+          - type: ingress
+            IpProtocol: tcp
+            FromPort: 5432
+            ToPort: 5432
+            Cidr:
+              value: "0.0.0.0/0"
+          # Microsoft SQL Server
+          - type: ingress
+            IpProtocol: tcp
+            FromPort: 1433
+            ToPort: 1433
+            Cidr:
+              value: "0.0.0.0/0"
+          # MongoDB
+          - type: ingress
+            IpProtocol: tcp
+            FromPort: 27017
+            ToPort: 27017
+            Cidr:
+              value: "0.0.0.0/0"
+          # Redis
+          - type: ingress
+            IpProtocol: tcp
+            FromPort: 6379
+            ToPort: 6379
+            Cidr:
+              value: "0.0.0.0/0"
+
+  - name: security-group-allow-all-traffic
+    description: |
+      Detects security groups allowing all traffic from anywhere.
+      Security Risk: CRITICAL - Completely exposes resources.
+      Compliance: Never acceptable in any framework.
+      Recommendation: Implement least-privilege access controls.
+    resource: aws.security-group
+    filters:
+      - type: ingress
+        IpProtocol: "-1"
+        Cidr:
+          value: "0.0.0.0/0"
+
+  - name: unused-security-groups
+    description: |
+      Identifies security groups not attached to any resources.
+      Security Risk: LOW - Unused resources increase attack surface.
+      Compliance: Cleanup best practice.
+      Recommendation: Remove unused security groups to reduce complexity.
+    resource: aws.security-group
+    filters:
+      - type: unused

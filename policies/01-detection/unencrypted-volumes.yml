@@ -1,0 +1,69 @@
+policies:
+  - name: unencrypted-ebs-volumes
+    description: |
+      Identifies EBS volumes without encryption enabled.
+      Security Risk: HIGH - Data at rest should always be encrypted.
+      Compliance: Required for HIPAA, PCI-DSS, SOC2, and most frameworks.
+      Recommendation: Create encrypted snapshots and replace unencrypted volumes.
+      Note: Encryption cannot be enabled on existing volumes; must recreate.
+    resource: aws.ebs
+    filters:
+      - Encrypted: false
+
+  - name: unencrypted-ebs-snapshots
+    description: |
+      Identifies EBS snapshots without encryption.
+      Security Risk: HIGH - Unencrypted backups expose data.
+      Compliance: Required for data protection standards.
+      Recommendation: Copy snapshots with encryption enabled.
+    resource: aws.ebs-snapshot
+    filters:
+      - Encrypted: false
+      # Only check snapshots owned by this account
+      - type: value
+        key: OwnerId
+        value_type: resource_count
+        op: gte
+        value: 0
+
+  - name: unencrypted-rds-instances
+    description: |
+      Detects RDS database instances without encryption at rest.
+      Security Risk: HIGH - Database data must be encrypted.
+      Compliance: Critical for HIPAA, PCI-DSS compliance.
+      Recommendation: Create encrypted snapshot and restore to new instance.
+      Note: Encryption cannot be enabled on existing RDS instances.
+    resource: aws.rds
+    filters:
+      - StorageEncrypted: false
+
+  - name: unencrypted-rds-snapshots
+    description: |
+      Identifies RDS snapshots without encryption.
+      Security Risk: HIGH - Backup data must be protected.
+      Compliance: Required for data protection compliance.
+      Recommendation: Copy snapshots with encryption option.
+    resource: aws.rds-snapshot
+    filters:
+      - Encrypted: false
+      # Only manual snapshots (automated ones inherit from instance)
+      - type: value
+        key: SnapshotType
+        value: manual
+
+  - name: unencrypted-s3-objects
+    description: |
+      Note: This policy checks bucket-level encryption settings.
+      Individual object encryption checking requires different approach.
+      Security Risk: HIGH - Object-level encryption provides additional security.
+      Compliance: Best practice for sensitive data.
+      Recommendation: Use KMS encryption for highly sensitive data.
+    resource: aws.s3
+    filters:
+      - or:
+          - type: bucket-encryption
+            state: false
+          - type: bucket-encryption
+            crypto: AES256
+            state: true
+            # Prefer KMS over AES256 for sensitive data

@@ -1,0 +1,229 @@
+policies:
+  # WARNING: These policies perform AUTOMATIC REMEDIATION
+  # Use with extreme caution and test thoroughly in non-production environments first
+  # These are examples for educational purposes
+
+  - name: remediate-enable-s3-encryption
+    description: |
+      REMEDIATION POLICY - Automatically enables encryption on S3 buckets.
+      WARNING: This modifies bucket configuration.
+      Use only after thorough testing and approval.
+    resource: aws.s3
+    filters:
+      - type: bucket-encryption
+        state: false
+      # Safety: Only remediate buckets tagged for auto-remediation
+      - type: value
+        key: tag:AutoRemediate
+        value: true
+    actions:
+      # Tag before remediation for audit trail
+      - type: tag
+        key: RemediationDate
+        value: |-
+          {
+            "op": "format-date",
+            "value": "{now}",
+            "format": "%Y-%m-%d"
+          }
+      # Enable encryption
+      - type: set-bucket-encryption
+        crypto: AES256
+
+  - name: remediate-enable-s3-versioning
+    description: |
+      REMEDIATION POLICY - Enables versioning on S3 buckets.
+      WARNING: Versioning can increase storage costs.
+    resource: aws.s3
+    filters:
+      - type: bucket-versioning
+        enabled: false
+      - type: value
+        key: tag:AutoRemediate
+        value: true
+    actions:
+      - type: tag
+        key: RemediationDate
+        value: |-
+          {
+            "op": "format-date",
+            "value": "{now}",
+            "format": "%Y-%m-%d"
+          }
+      - type: toggle-versioning
+        enabled: true
+
+  - name: remediate-revoke-sg-wide-open
+    description: |
+      REMEDIATION POLICY - Removes rules allowing all traffic from 0.0.0.0/0.
+      WARNING: This will modify security groups and may break connectivity.
+      Only use with explicit approval and testing.
+    resource: aws.security-group
+    filters:
+      - type: ingress
+        IpProtocol: "-1"
+        Cidr:
+          value: "0.0.0.0/0"
+      - type: value
+        key: tag:AutoRemediate
+        value: true
+    actions:
+      # Tag for audit trail
+      - type: tag
+        key: RemediationDate
+        value: |-
+          {
+            "op": "format-date",
+            "value": "{now}",
+            "format": "%Y-%m-%d"
+          }
+      # Remove the offending rule
+      - type: remove-permissions
+        ingress: matched
+
+  - name: remediate-delete-unused-security-groups
+    description: |
+      REMEDIATION POLICY - Deletes unused security groups.
+      WARNING: This permanently deletes resources.
+    resource: aws.security-group
+    filters:
+      - type: unused
+      # Safety: Must be tagged for deletion
+      - type: value
+        key: tag:AutoRemediate
+        value: true
+      # Safety: Must be older than 30 days
+      - type: value
+        key: CreateTime
+        value_type: age
+        value: 30
+        op: gte
+    actions:
+      # Delete the security group
+      - type: delete
+
+  - name: remediate-deactivate-old-access-keys
+    description: |
+      REMEDIATION POLICY - Deactivates IAM access keys older than 120 days.
+      WARNING: This will break applications using these keys.
+      Ensure proper notification process before enabling.
+    resource: aws.iam-user
+    filters:
+      - type: access-key
+        key: CreateDate
+        value_type: age
+        value: 120
+        op: gte
+      # Safety: Only if user is tagged for auto-remediation
+      - type: value
+        key: tag:AutoRemediate
+        value: true
+    actions:
+      # Tag the user
+      - type: tag
+        key: RemediationDate
+        value: |-
+          {
+            "op": "format-date",
+            "value": "{now}",
+            "format": "%Y-%m-%d"
+          }
+      # Deactivate the old key
+      - type: remove-keys
+        age: 120
+        disable: true
+
+  - name: remediate-stop-untagged-instances
+    description: |
+      REMEDIATION POLICY - Stops EC2 instances missing required tags.
+      WARNING: This will stop running instances.
+      Use for enforcement of tagging policies.
+    resource: aws.ec2
+    filters:
+      - type: value
+        key: State.Name
+        value: running
+      # Missing Owner tag
+      - type: value
+        key: tag:Owner
+        value: absent
+      # Must be in dev environment (safety check)
+      - type: value
+        key: tag:Environment
+        value: dev
+      # Grace period: running for more than 7 days
+      - type: value
+        key: LaunchTime
+        value_type: age
+        value: 7
+        op: gte
+    actions:
+      # Tag before stopping
+      - type: tag
+        key: ComplianceAction
+        value: stopped-for-missing-tags
+      # Stop the instance
+      - type: stop
+
+  - name: remediate-enable-ebs-snapshot-encryption
+    description: |
+      REMEDIATION POLICY - Copies unencrypted snapshots to encrypted versions.
+      Note: This is a demonstration - actual implementation would be more complex.
+    resource: aws.ebs-snapshot
+    filters:
+      - Encrypted: false
+      - type: value
+        key: tag:AutoRemediate
+        value: true
+    actions:
+      # Tag the snapshot
+      - type: tag
+        key: EncryptionPending
+        value: "true"
+      # Note: Actual copy action requires additional configuration
+      # This is a placeholder for educational purposes
+
+  - name: remediate-enable-cloudtrail-log-encryption
+    description: |
+      REMEDIATION POLICY - Enables encryption on CloudTrail logs.
+      Requires KMS key ARN to be specified.
+    resource: aws.cloud-trail
+    filters:
+      - type: value
+        key: KmsKeyId
+        value: absent
+      - type: value
+        key: tag:AutoRemediate
+        value: true
+    actions:
+      # Tag the trail
+      - type: tag
+        key: RemediationDate
+        value: |-
+          {
+            "op": "format-date",
+            "value": "{now}",
+            "format": "%Y-%m-%d"
+          }
+      # Note: update-trail action requires KMS key configuration
+      # See Cloud Custodian documentation for implementation
+
+# IMPORTANT NOTES FOR LEARNERS:
+# ===============================
+# 1. NEVER run these policies without thorough testing
+# 2. ALWAYS start with --dryrun flag
+# 3. ALWAYS test in non-production environment first
+# 4. ALWAYS notify stakeholders before remediation
+# 5. ALWAYS have rollback procedures documented
+# 6. ALWAYS implement safety tags like "AutoRemediate=true"
+# 7. ALWAYS add age/time-based filters to prevent immediate action
+# 8. ALWAYS maintain audit trails with tagging before actions
+#
+# Remediation workflow:
+# 1. Detection (identify the issue)
+# 2. Notification (alert owners)
+# 3. Grace period (allow manual fix)
+# 4. Tagging (mark for remediation)
+# 5. Remediation (auto-fix with safety checks)
+# 6. Verification (confirm fix)
+# 7. Audit (log all actions)

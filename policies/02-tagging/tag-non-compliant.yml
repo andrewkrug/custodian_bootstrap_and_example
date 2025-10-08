@@ -1,0 +1,227 @@
+policies:
+  # Tag unencrypted EBS volumes
+  - name: tag-unencrypted-volumes
+    description: |
+      Tags EBS volumes without encryption for tracking and remediation.
+      This policy demonstrates using Cloud Custodian for compliance tagging.
+      Tagged resources can be tracked via AWS Resource Groups.
+    resource: aws.ebs
+    filters:
+      - Encrypted: false
+    actions:
+      - type: tag
+        key: ComplianceStatus
+        value: non-compliant
+      - type: tag
+        key: ComplianceReason
+        value: unencrypted-volume
+      - type: tag
+        key: ComplianceDate
+        value: |-
+          {
+            "op": "format-date",
+            "value": "{now}",
+            "format": "%Y-%m-%d"
+          }
+
+  # Tag overly permissive security groups
+  - name: tag-permissive-ssh-sg
+    description: |
+      Tags security groups allowing SSH from anywhere (0.0.0.0/0).
+      Enables tracking of security risks in AWS Resource Groups.
+    resource: aws.security-group
+    filters:
+      - type: ingress
+        IpProtocol: tcp
+        FromPort: 22
+        ToPort: 22
+        Cidr:
+          value: "0.0.0.0/0"
+    actions:
+      - type: tag
+        key: ComplianceStatus
+        value: non-compliant
+      - type: tag
+        key: ComplianceReason
+        value: ssh-open-to-world
+      - type: tag
+        key: ComplianceSeverity
+        value: critical
+
+  - name: tag-permissive-rdp-sg
+    description: |
+      Tags security groups allowing RDP from anywhere.
+    resource: aws.security-group
+    filters:
+      - type: ingress
+        IpProtocol: tcp
+        FromPort: 3389
+        ToPort: 3389
+        Cidr:
+          value: "0.0.0.0/0"
+    actions:
+      - type: tag
+        key: ComplianceStatus
+        value: non-compliant
+      - type: tag
+        key: ComplianceReason
+        value: rdp-open-to-world
+      - type: tag
+        key: ComplianceSeverity
+        value: critical
+
+  # Tag unencrypted S3 buckets
+  - name: tag-unencrypted-s3-buckets
+    description: |
+      Tags S3 buckets without default encryption enabled.
+      Note: S3 bucket tagging uses different API than EC2 resources.
+    resource: aws.s3
+    filters:
+      - type: bucket-encryption
+        state: false
+    actions:
+      - type: tag
+        key: ComplianceStatus
+        value: non-compliant
+      - type: tag
+        key: ComplianceReason
+        value: encryption-disabled
+
+  # Tag public S3 buckets
+  - name: tag-public-s3-buckets
+    description: |
+      Tags S3 buckets with public access enabled.
+      Critical security finding requiring immediate attention.
+    resource: aws.s3
+    filters:
+      - or:
+          - type: global-grants
+          - type: cross-account
+    actions:
+      - type: tag
+        key: ComplianceStatus
+        value: non-compliant
+      - type: tag
+        key: ComplianceReason
+        value: public-access-enabled
+      - type: tag
+        key: ComplianceSeverity
+        value: critical
+
+  # Tag EC2 instances with old access keys
+  - name: tag-users-old-access-keys
+    description: |
+      Tags IAM users with access keys older than 90 days.
+      Helps track key rotation compliance.
+    resource: aws.iam-user
+    filters:
+      - type: access-key
+        key: CreateDate
+        value_type: age
+        value: 90
+        op: gte
+    actions:
+      - type: tag
+        key: ComplianceStatus
+        value: non-compliant
+      - type: tag
+        key: ComplianceReason
+        value: access-key-rotation-required
+      - type: tag
+        key: ComplianceSeverity
+        value: medium
+
+  # Tag RDS instances without encryption
+  - name: tag-unencrypted-rds
+    description: |
+      Tags RDS instances without encryption at rest.
+      Database encryption is critical for compliance.
+    resource: aws.rds
+    filters:
+      - StorageEncrypted: false
+    actions:
+      - type: tag
+        key: ComplianceStatus
+        value: non-compliant
+      - type: tag
+        key: ComplianceReason
+        value: database-encryption-disabled
+      - type: tag
+        key: ComplianceSeverity
+        value: high
+
+  # Tag EC2 instances without required tags
+  - name: tag-ec2-missing-owner
+    description: |
+      Tags EC2 instances missing the 'Owner' tag.
+      Demonstrates tagging for organizational compliance.
+    resource: aws.ec2
+    filters:
+      - type: value
+        key: tag:Owner
+        value: absent
+    actions:
+      - type: tag
+        key: ComplianceStatus
+        value: non-compliant
+      - type: tag
+        key: ComplianceReason
+        value: missing-owner-tag
+
+  # Tag unused security groups
+  - name: tag-unused-security-groups
+    description: |
+      Tags security groups not attached to any resources.
+      Helps identify resources for cleanup.
+    resource: aws.security-group
+    filters:
+      - type: unused
+    actions:
+      - type: tag
+        key: ComplianceStatus
+        value: non-compliant
+      - type: tag
+        key: ComplianceReason
+        value: unused-security-group
+      - type: tag
+        key: ComplianceSeverity
+        value: low
+
+  # Tag EC2 instances without monitoring
+  - name: tag-ec2-no-monitoring
+    description: |
+      Tags EC2 instances without detailed monitoring enabled.
+      Monitoring is important for security and performance.
+    resource: aws.ec2
+    filters:
+      - type: value
+        key: Monitoring.State
+        value: disabled
+    actions:
+      - type: tag
+        key: ComplianceStatus
+        value: non-compliant
+      - type: tag
+        key: ComplianceReason
+        value: detailed-monitoring-disabled
+      - type: tag
+        key: ComplianceSeverity
+        value: low
+
+  # Tag Lambda functions without encryption
+  - name: tag-lambda-no-encryption
+    description: |
+      Tags Lambda functions without environment variable encryption.
+      Environment variables may contain sensitive data.
+    resource: aws.lambda
+    filters:
+      - type: value
+        key: KMSKeyArn
+        value: absent
+    actions:
+      - type: tag
+        key: ComplianceStatus
+        value: non-compliant
+      - type: tag
+        key: ComplianceReason
+        value: environment-encryption-disabled

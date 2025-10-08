@@ -1,0 +1,52 @@
+policies:
+  - name: s3-public-access-buckets
+    description: |
+      Detects S3 buckets with public access enabled.
+      Security Risk: HIGH - Public buckets can expose sensitive data to the internet.
+      Compliance: Violates most security frameworks (SOC2, HIPAA, PCI-DSS).
+      Recommendation: Enable "Block Public Access" settings on all buckets.
+    resource: aws.s3
+    filters:
+      # Check for buckets with public access via ACLs or policies
+      - or:
+          # Public ACLs (legacy method)
+          - type: global-grants
+          # Cross-account access
+          - type: cross-account
+          # Check if Block Public Access is disabled
+          - type: bucket-public-access-block
+            key: IgnorePublicAcls
+            value: false
+
+  - name: s3-unencrypted-buckets
+    description: |
+      Identifies S3 buckets without default encryption enabled.
+      Security Risk: MEDIUM - Data at rest should always be encrypted.
+      Compliance: Required for HIPAA, PCI-DSS, and many regulatory frameworks.
+      Recommendation: Enable AES256 or KMS encryption on all buckets.
+    resource: aws.s3
+    filters:
+      - type: bucket-encryption
+        state: false
+
+  - name: s3-no-versioning
+    description: |
+      Finds S3 buckets without versioning enabled.
+      Security Risk: MEDIUM - Without versioning, accidental deletions are permanent.
+      Compliance: Best practice for data protection and compliance.
+      Recommendation: Enable versioning for all production buckets.
+    resource: aws.s3
+    filters:
+      - type: bucket-versioning
+        enabled: false
+
+  - name: s3-no-logging
+    description: |
+      Identifies S3 buckets without access logging enabled.
+      Security Risk: LOW - Missing audit trail for compliance and forensics.
+      Compliance: Required for audit trails in most frameworks.
+      Recommendation: Enable server access logging for sensitive buckets.
+    resource: aws.s3
+    filters:
+      - type: bucket-logging
+        op: disabled
