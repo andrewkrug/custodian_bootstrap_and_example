@@ -37,12 +37,11 @@ policies:
       Recommendation: Remove extra keys, keep only one active key.
     resource: aws.iam-user
     filters:
-      - type: access-key
-        key: Status
-        value: Active
-        value_type: swap
+      - type: credential
+        key: access_keys
+        value_type: size
+        value: 2
         op: gte
-        count: 2
 
   - name: root-account-access-keys
     description: |
@@ -53,7 +52,7 @@ policies:
     resource: aws.account
     filters:
       - type: credential
-        key: access_keys.1.active
+        key: access_keys.active
         value: true
         op: eq
 

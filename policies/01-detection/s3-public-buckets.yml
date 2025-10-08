@@ -14,9 +14,8 @@ policies:
           # Cross-account access
           - type: cross-account
           # Check if Block Public Access is disabled
-          - type: bucket-public-access-block
-            key: IgnorePublicAcls
-            value: false
+          - type: check-public-block
+            BlockPublicAcls: false
 
   - name: s3-unencrypted-buckets
     description: |
@@ -37,8 +36,10 @@ policies:
       Recommendation: Enable versioning for all production buckets.
     resource: aws.s3
     filters:
-      - type: bucket-versioning
-        enabled: false
+      - type: value
+        key: Versioning.Status
+        value: absent
+        op: eq
 
   - name: s3-no-logging
     description: |
